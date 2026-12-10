@@ -29,28 +29,26 @@ When a single-stage conditional generator is forced to impute gappy irregular st
 
 ---
 
-## Qualitative Visual Results
+## Visual Results
 
-### 1. Cross-Cohort 24-Hour Trajectory Tracking (High vs. Low Clinical Levels)
+### 1. Qualitative 24-Hour Glucose Stratification on AI-READI
 
-Below we compare real held-out 24-hour trajectories, MOSAIC samples, and the strongest baseline per cohort stratified into high (top tertile, solid lines) and low (bottom tertile, dashed lines) patient groups across **AI-READI** (blood glucose), **MIMIC-III** (mean ABP from 5-minute vitals), and **MIMIC-IV** (mean ABP from sparse 1-hour charted vitals across a 12x resolution jump). Shaded bands show $\pm 1$ standard error.
-
-<p align="center">
-  <img src="assets/fig6_patient_tracking.png" width="98%" alt="Cross-cohort qualitative 24-hour waveform comparison"/>
-</p>
-
-- **AI-READI & MIMIC-III:** MOSAIC tracks both the vertical separation and diurnal curvature between high-level and low-level patient cohorts, whereas prototype retrieval (Bridge) narrows the spread and 1D diffusion in-painting (Diffusion-TS) collapses high and low ICU blood pressure groups onto nearly the same flat band.
-- **MIMIC-IV (24 hourly vitals to 288 five-minute ABP points):** Despite a 12-fold jump in time resolution, MOSAIC recovers clear separation between hypertensive and hypotensive trajectories while 2D UNet in-painting (ImagenTime) drifts toward the population midpoint.
-
-### 2. Unsupervised Four-Class Glucose Stratification on AI-READI
-
-Averaging held-out 24-hour CGM traces by clinical diabetes stage (`study_group`, which is strictly withheld from all models at training and inference) tests whether generated waveforms preserve real disease ordering:
+Averaging held-out 24-hour CGM traces ($N_{\text{eval}} = 2{,}613$) by clinical diabetes stage (`study_group`, which is strictly withheld from all models at training and inference) tests whether generated waveforms preserve real physiological disease ordering and diurnal meal swings:
 
 <p align="center">
   <img src="assets/fig3_cgm_classes.png" width="96%" alt="AI-READI 24h CGM class-averaged profiles"/>
 </p>
 
-Real CGM spans **52 mg/dL** across the four clinical stages (`Healthy` $\to$ `Pre-DM` $\to$ `Oral Meds` $\to$ `Insulin`). Without ever seeing the diagnosis label or retrieving a real CGM prototype, MOSAIC preserves the exact four-stage ordering and retains a **47 mg/dL** spread, compared with **37 mg/dL** for Bridge.
+Real CGM spans **52 mg/dL** across the four clinical stages (`Healthy` $\to$ `Pre-diabetes` $\to$ `Oral-Med. T2D` $\to$ `Insulin-Dep. T2D`). Without ever seeing the diagnosis label or retrieving a real CGM prototype, MOSAIC preserves the exact four-stage ordering and retains a **47 mg/dL** spread, compared with **37 mg/dL** for Bridge.
+
+### 2. Cross-Cohort Benchmark Gains and Dual Static Routing
+
+<p align="center">
+  <img src="assets/fig6_benchmark_overview.png" width="98%" alt="Cross-cohort benchmark gains and dual static routing ablation"/>
+</p>
+
+- **Panel A (Cross-Cohort Downstream Benchmark):** Across all six ICU tasks on MIMIC-III and MIMIC-IV, all six single-stage baselines cluster near the 0.50 random-chance threshold (`0.484` to `0.566` AUROC). MOSAIC lifts every task by **+0.046 to +0.161 AUROC**, with its largest margins on MIMIC-IV across the 12-fold hourly-to-five-minute resolution jump (`+0.161` on sepsis, `+0.142` on mortality, `+0.127` on heart failure).
+- **Panel B (Dual Static Routing):** Routing static clinical tables through attention tokens alone (`0.501`) or AdaLN alone (`0.509`) stalls near chance on MIMIC-IV mortality, whereas combining both routes jumps by **+0.193** to `0.702` AUROC.
 
 ---
 
