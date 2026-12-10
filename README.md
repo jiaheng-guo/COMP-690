@@ -2,7 +2,6 @@
 
 **Jiaheng Guo\*** (`jiaheng@unc.edu`) and **Zhen Xu\*** (`zhx@cs.unc.edu`)  
 *\*Equal contribution*  
-Department of Computer Science, University of North Carolina at Chapel Hill  
 Course Project for **COMP 690-204: Deep Generative Models (Fall 2026)**
 
 ---
