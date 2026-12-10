@@ -13,19 +13,19 @@ Continuous physiological waveforms such as invasive arterial blood pressure (ABP
 **MOSAIC** learns to generate a full 24-hour distribution ($T = 288$ five-minute points) of an unmeasured target signal from incomplete routine waveforms and static clinical records alone, with zero readings from the target sensor and zero outcome labels at test time.
 
 <p align="center">
-  <img src="assets/fig1_overview.png" width="88%" alt="Why single-stage conditioning breaks down vs MOSAIC two-stage design"/>
+  <img src="assets/fig1_overview.png" width="76%" alt="Motivation and two-stage design of MOSAIC"/>
 </p>
 
 ### Why This Clinical Setup Is Difficult
 
 Real hospital and wearable records combine five obstacles at once:
 1. **Zero target observations at test time.** Unlike forecasting or gap imputation, the target sensor was never attached. All 288 points must be inferred across modalities.
-2. **Mixed data types.** Continuous waveforms with distinct biological rhythms sit alongside static demographic, lab, questionnaire, and medication tables.
+2. **Mixed data types.** Continuous waveforms with distinct biological rhythms sit alongside static demographic, lab, questionnaire, and medication charts.
 3. **Dual-level missingness.** Individual timestamps drop out irregularly inside recorded streams, and whole sensors can be unattached for an entire 24-hour window.
 4. **Up to 12-fold clock mismatch.** On MIMIC-IV, nurses chart routine vitals once per hour ($T_m = 24$) while the target ABP waveform runs at five-minute resolution ($T = 288$).
 5. **One-to-many physiology.** Many 24-hour blood pressure or glucose trajectories can match the same routine vitals and chart summary, so deterministic regression flattens clinically meaningful swings.
 
-When a single-stage conditional generator is forced to impute gappy irregular streams, align mismatched clocks, fuse static tables, and denoise a 288-step waveform under one loss, training stalls. Across six ICU tasks on MIMIC-III and MIMIC-IV, the strongest of six recent conditional time-series baselines reaches only **0.510 to 0.566 AUROC**, barely above 0.500 random guessing.
+Existing conditional generators are built around single-modal inputs without dedicated irregularity handling (Figure 1A). When a single-stage denoiser is forced to impute gappy irregular streams, align mismatched clocks, fuse static patient charts, and denoise a 288-step waveform under one loss, training stalls: across six ICU tasks on MIMIC-III and MIMIC-IV, the strongest of six recent conditional baselines reaches only **0.510 to 0.566 AUROC**, barely above 0.500 random guessing. MOSAIC splits condition representation (Stage I) from flow-matching synthesis (Stage II, Figure 1B).
 
 ---
 
@@ -60,10 +60,10 @@ Collecting public clinical cohorts was straightforward; finding an architecture 
   <img src="assets/fig2_architecture.png" width="98%" alt="MOSAIC two-stage architecture"/>
 </p>
 
-1. **Stage I: Per-Modality Missingness-Aware Masked Autoencoders (`mosaic/stage1_mae.py`).** Each temporal stream gets its own 3-layer Transformer autoencoder ($d = 128$, 4 heads). On top of natural hospital gaps, we hold out an extra $\rho = 0.30$ of genuinely observed points, mark both natural gaps and held-out slots with one shared learnable `[missing]` vector, and compute MSE **strictly on the extra held-out observed points** so natural dropouts never supply fake zero targets. Stage I encoders are then frozen.
-2. **Cross-Attention Query Pooling and Missing-Sensor Fallback (`mosaic/conditioning.py`).** Four trainable queries per modality pool each frozen latent sequence ($T_m = 24$ or $288$) into 4 rate-free tokens. When an entire sensor is absent ($o^{(m)} = \mathbf{0}$), a learned modality-specific fallback table replaces those 4 tokens cleanly.
-3. **Dual Token + AdaLN Static Injection (`mosaic/conditioning.py`, `mosaic/jit_backbone.py`).** Static patient charts and explicit missingness masks enter both as in-context attention tokens (local attribute lookup) and as Adaptive Layer Normalization shifts (global baseline calibration).
-4. **Invertible $18 \times 18$ Delay Grid and Clean-Prediction Flow Matching (`mosaic/delay_embedding.py`, `mosaic/flow_generator.py`).** Target series ($T = 288$) fold losslessly into an $18 \times 18$ 2D grid (288 valid cells + 36 masked padding cells). A 4-layer patch-2 Vision Transformer predicts clean samples $\hat{\Phi}$ under a mask-normalized velocity loss with logit-normal time sampling and 50-step Heun ODE integration.
+1. **Stage I: Per-Modality Missingness-Aware Masked Autoencoders (`mosaic/stage1_mae.py`).** Each temporal stream $(c^{(m)}, o^{(m)})$ gets its own 3-layer Transformer autoencoder ($d = 128$, 4 heads), while static descriptors are withheld from Stage I and passed directly to Stage II. On top of natural hospital gaps, we hold out an extra $\rho = 0.30$ of genuinely observed points, mark both natural gaps and held-out slots with one shared learnable `[missing]` token, and compute $\mathcal{L}_{\mathrm{AE}}$ **strictly on the extra held-out observed steps** so natural dropouts never supply fake zero targets. Stage I encoders are then frozen.
+2. **Cross-Attention Query Pooling and Missing-Modality Fallback (`mosaic/conditioning.py`).** For each observed stream $i$, four trainable queries $Q^{(i)}$ cross-attend to frozen latent states $H^{(i)}$ ($T_i = 24$ or $288$) to form 4 rate-free tokens $C^{(i)}$. When an entire modality $j$ is unrecorded ($o^{(j)} = \mathbf{0}$, *Missing? = Yes*), its autoencoder is bypassed in favor of a learned missing-modality token sequence $\tilde{C}^{(j)}$.
+3. **Dual Token + AdaLN Static Injection (`mosaic/conditioning.py`, `mosaic/jit_backbone.py`).** Static descriptors and explicit missingness masks pass through a trainable static encoder (`MLP Encoder_s` on MIMIC; numeric MLP + categorical Transformer on AI-READI) into $C^{(s)}$, entering both as in-context attention tokens and as Adaptive Layer Normalization modulation inside combined conditions $C$.
+4. **Invertible $18 \times 18$ Delay Grid and Clean-Prediction Flow Matching (`mosaic/delay_embedding.py`, `mosaic/flow_generator.py`).** Target series ($T = 288$) map via $\mathcal{D}$ into an $18 \times 18$ 2D image $\Phi$ (288 valid cells + 36 masked padding cells). A 4-layer patch-2 DiT/SiT backbone predicts clean images $\hat{\Phi}$ from $z_t$ under a mask-normalized velocity loss with logit-normal time sampling, integrates $z_0 \sim \mathcal{N}(0, I)$ over 50 Heun ODE steps conditioned on $C$, and unfolds $\mathcal{D}^{-1}(\hat{\Phi})$.
 
 ### Ablation Visuals: Replaying the Tuning Path
 
